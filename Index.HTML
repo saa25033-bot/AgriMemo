@@ -1,0 +1,1036 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>AgriMemo - みんなの農作業＆家庭菜園ログ</title>
+  <!-- Tailwind CSS の読み込み -->
+  <script src="https://cdn.tailwindcss.com"></script>
+  <!-- Google Fonts (Noto Sans JP) -->
+  <link href="https://fonts.googleapis.com/css2?family=Noto+Sans+JP:wght@400;500;700&display=swap" rel="stylesheet">
+  <!-- FontAwesome アイコン -->
+  <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+  <style>
+    body {
+      font-family: 'Noto Sans JP', sans-serif;
+      background-color: #f3f7f4;
+    }
+    /* カスタムスクロールバー */
+    ::-webkit-scrollbar {
+      width: 6px;
+    }
+    ::-webkit-scrollbar-track {
+      background: #f1f1f1;
+    }
+    ::-webkit-scrollbar-thumb {
+      background: #10b981;
+      border-radius: 3px;
+    }
+  </style>
+</head>
+<body class="text-slate-800 antialiased min-h-screen flex flex-col">
+
+  <!-- トースト通知用コンテナ（alertの代わり） -->
+  <div id="toast-container" class="fixed bottom-4 right-4 z-50 flex flex-col gap-2 max-w-sm w-full px-4 sm:px-0"></div>
+
+  <!-- 設定未完了時の案内バナー -->
+  <div id="config-warning" class="hidden bg-amber-600 text-white px-4 py-3 text-sm text-center shadow-md">
+    <i class="fa-solid fa-triangle-exclamation mr-2"></i>
+    <strong>Firebaseの設定が必要です：</strong> コード内の <code>firebaseConfig</code> をご自身のFirebaseプロジェクトのものに書き換えてください（現在はデモモードで動作します）。
+  </div>
+
+  <!-- ヘッダーナビゲーション -->
+  <header class="bg-emerald-700 text-white shadow-md sticky top-0 z-40">
+    <div class="max-w-5xl mx-auto px-4 py-3 flex justify-between items-center">
+      <div class="flex items-center gap-2">
+        <div class="bg-white text-emerald-700 p-2 rounded-xl shadow-sm">
+          <i class="fa-solid fa-seedling text-xl"></i>
+        </div>
+        <div>
+          <h1 class="font-bold text-lg sm:text-xl tracking-tight leading-none">AgriMemo</h1>
+          <p class="text-[11px] text-emerald-100 mt-0.5">農作業・家庭菜園の記録＆共有</p>
+        </div>
+      </div>
+
+      <!-- ユーザー情報・ログイン/ログアウトボタン -->
+      <div id="auth-section" class="flex items-center gap-3">
+        <!-- 未ログイン時 -->
+        <button id="login-btn" class="hidden bg-white text-emerald-800 hover:bg-emerald-50 font-bold py-2 px-4 rounded-xl shadow transition flex items-center gap-2 text-sm">
+          <img src="https://www.gstatic.com/firebasejs/ui/2.0.0/images/auth/google.svg" alt="Google" class="w-4 h-4">
+          <span>Googleでログイン</span>
+        </button>
+
+        <!-- ログイン済時 -->
+        <div id="user-profile" class="hidden flex items-center gap-3">
+          <div class="flex items-center gap-2 bg-emerald-800/60 py-1 px-3 rounded-full border border-emerald-500/30">
+            <img id="user-avatar" src="https://placehold.co/32x32/10b981/ffffff?text=U" alt="Avatar" class="w-6 h-6 rounded-full object-cover">
+            <span id="user-name" class="text-xs sm:text-sm font-medium max-w-[100px] sm:max-w-[150px] truncate">ゲスト</span>
+          </div>
+          <button id="logout-btn" title="ログアウト" class="bg-emerald-800 hover:bg-emerald-900 text-emerald-100 p-2 rounded-xl transition text-sm">
+            <i class="fa-solid fa-right-from-bracket"></i>
+          </button>
+        </div>
+      </div>
+    </div>
+  </header>
+
+  <!-- メインコンテンツ -->
+  <main class="flex-grow max-w-5xl w-full mx-auto px-4 py-6">
+
+    <!-- ログイン前のウェルカム画面 -->
+    <div id="welcome-view" class="bg-white rounded-2xl shadow-sm border border-emerald-100 p-8 text-center my-8 max-w-xl mx-auto">
+      <div class="w-20 h-20 bg-emerald-100 text-emerald-600 rounded-full flex items-center justify-center mx-auto mb-4 text-3xl">
+        <i class="fa-solid fa-tractor"></i>
+      </div>
+      <h2 class="text-2xl font-bold text-slate-800 mb-2">毎日の農作業をクラウドに記録しよう</h2>
+      <p class="text-slate-600 text-sm mb-6 leading-relaxed">
+        種まき、水やり、収穫の記録や病害虫のメモをスマホから簡単に保存。<br>
+        他の農家や家庭菜園仲間の活動ランキングもチェックできます！
+      </p>
+      <button id="welcome-login-btn" class="w-full sm:w-auto bg-emerald-600 hover:bg-emerald-700 text-white font-bold py-3 px-8 rounded-xl shadow-md transition flex items-center justify-center gap-3 mx-auto">
+        <img src="https://www.gstatic.com/firebasejs/ui/2.0.0/images/auth/google.svg" alt="Google" class="w-5 h-5 bg-white rounded-full p-0.5">
+        <span>Googleアカウントで始める</span>
+      </button>
+    </div>
+
+    <!-- ログイン後のダッシュボード -->
+    <div id="app-view" class="hidden space-y-6">
+
+      <!-- リアルタイム天気ウィジェット（Open-Meteo API） -->
+      <div id="weather-widget" class="bg-gradient-to-r from-sky-600 to-emerald-600 text-white rounded-2xl shadow-sm p-4 flex flex-wrap items-center justify-between gap-4">
+        <div class="flex items-center gap-3">
+          <div id="weather-icon-box" class="w-12 h-12 bg-white/20 backdrop-blur-sm rounded-xl flex items-center justify-center text-2xl">
+            <i class="fa-solid fa-spinner fa-spin"></i>
+          </div>
+          <div>
+            <div class="flex items-center gap-2">
+              <span id="weather-location" class="text-xs font-bold bg-white/20 px-2 py-0.5 rounded-full">位置情報取得中...</span>
+              <span id="weather-desc" class="text-xs text-sky-100">読み込み中</span>
+            </div>
+            <div class="flex items-baseline gap-2 mt-0.5">
+              <span id="weather-temp" class="text-2xl font-bold">--°C</span>
+              <span id="weather-detail" class="text-xs text-sky-100">最高 --° / 最低 --° ・ 降水確率 --%</span>
+            </div>
+          </div>
+        </div>
+        <button id="refresh-weather-btn" class="text-xs bg-white/15 hover:bg-white/25 px-3 py-2 rounded-xl transition flex items-center gap-1.5 self-end sm:self-center">
+          <i class="fa-solid fa-location-crosshairs"></i>
+          <span>現在地の天気を更新</span>
+        </button>
+      </div>
+
+      <!-- タブ切り替え（スマホでも押しやすい大きめボタン） -->
+      <div class="grid grid-cols-2 gap-2 bg-emerald-100/70 p-1.5 rounded-2xl">
+        <button id="tab-my-logs" class="tab-btn bg-white text-emerald-800 font-bold py-2.5 px-4 rounded-xl shadow-sm transition flex items-center justify-center gap-2 text-sm sm:text-base">
+          <i class="fa-solid fa-book-open"></i>
+          <span>自分の記録帳</span>
+        </button>
+        <button id="tab-community" class="tab-btn text-emerald-700 hover:bg-white/50 font-medium py-2.5 px-4 rounded-xl transition flex items-center justify-center gap-2 text-sm sm:text-base">
+          <i class="fa-solid fa-ranking-star"></i>
+          <span>みんなの記録＆ランキング</span>
+        </button>
+      </div>
+
+      <!-- 1. 自分の記録帳ビュー -->
+      <div id="view-my-logs" class="grid grid-cols-1 lg:grid-cols-3 gap-6">
+        
+        <!-- 左カラム：新規記録・編集フォーム -->
+        <div class="lg:col-span-1">
+          <div class="bg-white rounded-2xl shadow-sm border border-emerald-100 p-5 sticky top-20">
+            <h3 id="form-title" class="font-bold text-lg text-emerald-900 mb-4 flex items-center gap-2">
+              <i class="fa-solid fa-pen-to-square text-emerald-600"></i>
+              <span>新しい作業を記録</span>
+            </h3>
+            
+            <form id="log-form" class="space-y-4">
+              <input type="hidden" id="edit-doc-id" value="">
+              
+              <div>
+                <label class="block text-xs font-bold text-slate-600 mb-1">日付 <span class="text-red-500">*</span></label>
+                <input type="date" id="input-date" required class="w-full px-3 py-2.5 bg-slate-50 border border-slate-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-emerald-500 text-sm">
+              </div>
+
+              <div>
+                <label class="block text-xs font-bold text-slate-600 mb-1">作物の種類 <span class="text-red-500">*</span></label>
+                <input type="text" id="input-crop" placeholder="例：トマト、コシヒカリ、みかん" required class="w-full px-3 py-2.5 bg-slate-50 border border-slate-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-emerald-500 text-sm">
+              </div>
+
+              <div class="grid grid-cols-2 gap-3">
+                <div>
+                  <label class="block text-xs font-bold text-slate-600 mb-1">作業内容 <span class="text-red-500">*</span></label>
+                  <select id="input-action" class="w-full px-3 py-2.5 bg-slate-50 border border-slate-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-emerald-500 text-sm">
+                    <option value="種まき・定植">🌱 種まき・定植</option>
+                    <option value="水やり">💧 水やり</option>
+                    <option value="肥料・追肥">🧪 肥料・追肥</option>
+                    <option value="防除・草刈り">🌿 防除・草刈り</option>
+                    <option value="収穫">🧺 収穫</option>
+                    <option value="観察・その他">📝 観察・その他</option>
+                  </select>
+                </div>
+
+                <div>
+                  <label class="block text-xs font-bold text-slate-600 mb-1">天気</label>
+                  <select id="input-weather" class="w-full px-3 py-2.5 bg-slate-50 border border-slate-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-emerald-500 text-sm">
+                    <option value="☀️ 晴れ">☀️ 晴れ</option>
+                    <option value="⛅ くもり">⛅ くもり</option>
+                    <option value="☔ 雨">☔ 雨</option>
+                    <option value="🌪️ 風強し">🌪️ 風強し</option>
+                  </select>
+                </div>
+              </div>
+
+              <div>
+                <label class="block text-xs font-bold text-slate-600 mb-1">メモ・気づき（収穫量や害虫など）</label>
+                <textarea id="input-memo" rows="3" placeholder="例：脇芽かきを実施。少しアブラムシがついていた。" class="w-full px-3 py-2.5 bg-slate-50 border border-slate-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-emerald-500 text-sm"></textarea>
+              </div>
+
+              <div class="flex items-center gap-2 pt-1">
+                <input type="checkbox" id="input-public" checked class="w-4 h-4 text-emerald-600 rounded focus:ring-emerald-500">
+                <label for="input-public" class="text-xs text-slate-600">「みんなの記録」に公開してランキングに参加する</label>
+              </div>
+
+              <div class="flex gap-2 pt-2">
+                <button type="submit" id="submit-btn" class="flex-1 bg-emerald-600 hover:bg-emerald-700 text-white font-bold py-3 px-4 rounded-xl shadow transition text-sm flex items-center justify-center gap-2">
+                  <i class="fa-solid fa-cloud-arrow-up"></i>
+                  <span>クラウドに保存</span>
+                </button>
+                <button type="button" id="cancel-edit-btn" class="hidden bg-slate-200 hover:bg-slate-300 text-slate-700 font-bold py-3 px-4 rounded-xl transition text-sm">
+                  キャンセル
+                </button>
+              </div>
+            </form>
+          </div>
+        </div>
+
+        <!-- 右カラム：自分の保存済みデータ一覧 -->
+        <div class="lg:col-span-2 space-y-4">
+          
+          <!-- 作業カレンダーカード -->
+          <div class="bg-white rounded-2xl shadow-sm border border-emerald-100 p-4 sm:p-5">
+            <div class="flex items-center justify-between mb-4">
+              <h3 class="font-bold text-slate-800 flex items-center gap-2">
+                <i class="fa-regular fa-calendar-days text-emerald-600"></i>
+                <span id="calendar-month-label">2026年 11月</span>
+              </h3>
+              <div class="flex items-center gap-1.5">
+                <button type="button" id="cal-prev-btn" class="p-2 hover:bg-slate-100 rounded-xl text-slate-600 transition" title="前月">
+                  <i class="fa-solid fa-chevron-left text-xs"></i>
+                </button>
+                <button type="button" id="cal-today-btn" class="px-2.5 py-1 text-xs font-bold bg-emerald-50 text-emerald-700 hover:bg-emerald-100 rounded-lg transition">
+                  今月
+                </button>
+                <button type="button" id="cal-next-btn" class="p-2 hover:bg-slate-100 rounded-xl text-slate-600 transition" title="翌月">
+                  <i class="fa-solid fa-chevron-right text-xs"></i>
+                </button>
+              </div>
+            </div>
+
+            <!-- 曜日ヘッダー -->
+            <div class="grid grid-cols-7 text-center text-xs font-bold mb-2">
+              <div class="text-red-500">日</div>
+              <div class="text-slate-500">月</div>
+              <div class="text-slate-500">火</div>
+              <div class="text-slate-500">水</div>
+              <div class="text-slate-500">木</div>
+              <div class="text-slate-500">金</div>
+              <div class="text-sky-600">土</div>
+            </div>
+
+            <!-- 日付グリッド -->
+            <div id="calendar-grid" class="grid grid-cols-7 gap-1 sm:gap-1.5 text-center">
+              <!-- JSで日付セルを生成 -->
+            </div>
+
+            <!-- 選択中日付のフィルター表示バー -->
+            <div id="calendar-filter-bar" class="hidden mt-3 pt-3 border-t border-slate-100 flex items-center justify-between text-xs">
+              <span class="text-emerald-800 font-bold">
+                <i class="fa-solid fa-filter mr-1"></i><span id="selected-date-label"></span> の記録を表示中
+              </span>
+              <button type="button" id="clear-date-filter-btn" class="text-slate-500 hover:text-slate-800 underline">
+                すべて表示に戻す
+              </button>
+            </div>
+          </div>
+
+          <div class="bg-white rounded-2xl shadow-sm border border-emerald-100 p-4 flex flex-wrap justify-between items-center gap-2">
+            <div>
+              <h3 id="history-list-title" class="font-bold text-slate-800">あなたの作業履歴</h3>
+              <p class="text-xs text-slate-500">カレンダーの日付をタップすると絞り込み・日付選択ができます</p>
+            </div>
+            <div class="bg-emerald-50 text-emerald-800 px-3 py-1.5 rounded-xl text-xs font-bold border border-emerald-200">
+              累計記録数: <span id="my-total-count" class="text-base text-emerald-600">0</span> 件
+            </div>
+          </div>
+
+          <!-- ローディング表示 -->
+          <div id="my-logs-loading" class="text-center py-12 text-slate-400">
+            <i class="fa-solid fa-spinner fa-spin text-2xl mb-2 text-emerald-600"></i>
+            <p class="text-sm">クラウドからデータを読み込み中...</p>
+          </div>
+
+          <!-- データが空の時の表示 -->
+          <div id="my-logs-empty" class="hidden bg-white rounded-2xl border border-dashed border-slate-300 p-10 text-center">
+            <i class="fa-solid fa-leaf text-4xl text-slate-300 mb-3"></i>
+            <p class="text-slate-600 font-medium text-sm">まだ記録がありません</p>
+            <p class="text-slate-400 text-xs mt-1">フォームから最初の農作業を記録してみましょう！</p>
+          </div>
+
+          <!-- リスト表示コンテナ -->
+          <div id="my-logs-list" class="space-y-3"></div>
+        </div>
+      </div>
+
+      <!-- 2. みんなの記録＆ランキングビュー（加点要素） -->
+      <div id="view-community" class="hidden space-y-6">
+        
+        <!-- ランキングカード -->
+        <div class="bg-gradient-to-br from-emerald-700 to-teal-800 rounded-2xl shadow-md p-6 text-white">
+          <div class="flex items-center gap-2 mb-4">
+            <i class="fa-solid fa-trophy text-amber-300 text-xl"></i>
+            <h3 class="font-bold text-lg">頑張る農家・菜園家ランキング（記録数TOP5）</h3>
+          </div>
+          <div id="ranking-list" class="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-5 gap-3">
+            <!-- JSでランキングカードを挿入 -->
+            <p class="text-sm text-emerald-100 col-span-full">集計中...</p>
+          </div>
+        </div>
+
+        <!-- みんなの最新タイムライン -->
+        <div class="space-y-3">
+          <h3 class="font-bold text-slate-800 flex items-center gap-2 px-1">
+            <i class="fa-solid fa-users text-emerald-600"></i>
+            <span>みんなの最新作業タイムライン</span>
+          </h3>
+          <div id="public-logs-list" class="grid grid-cols-1 md:grid-cols-2 gap-4">
+            <!-- JSで公開ログを挿入 -->
+          </div>
+        </div>
+
+      </div>
+
+    </div>
+  </main>
+
+  <!-- 削除確認用カスタムモーダル（confirm()の代わり） -->
+  <div id="delete-modal" class="hidden fixed inset-0 bg-slate-900/50 backdrop-blur-sm z-50 flex items-center justify-center p-4">
+    <div class="bg-white rounded-2xl max-w-sm w-full p-6 shadow-xl">
+      <div class="text-center">
+        <div class="w-12 h-12 rounded-full bg-red-100 text-red-600 flex items-center justify-center mx-auto mb-3 text-xl">
+          <i class="fa-solid fa-trash-can"></i>
+        </div>
+        <h4 class="font-bold text-lg text-slate-800 mb-1">記録を削除しますか？</h4>
+        <p class="text-xs text-slate-500 mb-6">この操作は取り消せません。クラウドから完全に削除されます。</p>
+      </div>
+      <div class="flex gap-3">
+        <button id="modal-cancel-btn" class="flex-1 py-2.5 px-4 bg-slate-100 hover:bg-slate-200 text-slate-700 font-bold rounded-xl text-sm transition">
+          キャンセル
+        </button>
+        <button id="modal-confirm-btn" class="flex-1 py-2.5 px-4 bg-red-600 hover:bg-red-700 text-white font-bold rounded-xl text-sm transition">
+          削除する
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <!-- フッター -->
+  <footer class="bg-white border-t border-slate-200 py-4 text-center text-xs text-slate-400 mt-12">
+    <p>AgriMemo - Firebase & GitHub Pages Web Application</p>
+  </footer>
+
+  <!-- Firebase SDK (v11.6.1) & アプリケーションロジック -->
+  <script type="module">
+    import { initializeApp } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-app.js";
+    import { 
+      getAuth, 
+      GoogleAuthProvider, 
+      signInWithPopup, 
+      signOut, 
+      onAuthStateChanged,
+      signInWithCustomToken,
+      signInAnonymously
+    } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-auth.js";
+    import { 
+      getFirestore, 
+      collection, 
+      doc, 
+      addDoc, 
+      updateDoc, 
+      deleteDoc, 
+      onSnapshot, 
+      serverTimestamp 
+    } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-firestore.js";
+
+    // =========================================================================
+    // 【重要】GitHub Pagesで公開する際は、以下の firebaseConfig を
+    // ご自身の Firebase コンソールから取得した設定値に書き換えてください。
+    // =========================================================================
+    const defaultFirebaseConfig = {
+      apiKey: "YOUR_API_KEY",
+      authDomain: "YOUR_PROJECT_ID.firebaseapp.com",
+      projectId: "YOUR_PROJECT_ID",
+      storageBucket: "YOUR_PROJECT_ID.appspot.com",
+      messagingSenderId: "YOUR_MESSAGING_SENDER_ID",
+      appId: "YOUR_APP_ID"
+    };
+
+    // プレビュー環境用のグローバル変数があればそちらを優先、なければ上記設定を使用
+    const firebaseConfig = typeof __firebase_config !== 'undefined' 
+      ? JSON.parse(__firebase_config) 
+      : defaultFirebaseConfig;
+
+    const appId = typeof __app_id !== 'undefined' ? __app_id : 'agrimemo-github-app';
+
+    // 設定が未入力かどうかチェック
+    const isConfigured = firebaseConfig.apiKey && firebaseConfig.apiKey !== "YOUR_API_KEY";
+    if (!isConfigured) {
+      document.getElementById('config-warning').classList.remove('hidden');
+    }
+
+    // Firebase 初期化
+    let app, auth, db;
+    try {
+      app = initializeApp(firebaseConfig);
+      auth = getAuth(app);
+      db = getFirestore(app);
+    } catch (e) {
+      console.error("Firebase初期化エラー:", e);
+    }
+
+    // 状態管理変数
+    let currentUser = null;
+    let unsubscribePublicLogs = null;
+    let deleteTargetId = null;
+    let cachedMyLogs = []; // カレンダー表示・日付絞り込み用のキャッシュ
+    let currentCalendarDate = new Date(); // カレンダー表示中の年月
+    let selectedFilterDate = null; // 絞り込み中の日付 (YYYY-MM-DD)
+
+    // UI要素の取得
+    const loginBtn = document.getElementById('login-btn');
+    const welcomeLoginBtn = document.getElementById('welcome-login-btn');
+    const logoutBtn = document.getElementById('logout-btn');
+    const userProfile = document.getElementById('user-profile');
+    const userAvatar = document.getElementById('user-avatar');
+    const userName = document.getElementById('user-name');
+    const welcomeView = document.getElementById('welcome-view');
+    const appView = document.getElementById('app-view');
+
+    // 今日の日付をローカルタイムゾーンでYYYY-MM-DD形式で取得
+    function getLocalDateString(dateObj = new Date()) {
+      const y = dateObj.getFullYear();
+      const m = String(dateObj.getMonth() + 1).padStart(2, '0');
+      const d = String(dateObj.getDate()).padStart(2, '0');
+      return `${y}-${m}-${d}`;
+    }
+
+    // 今日の日付をデフォルトセット
+    document.getElementById('input-date').value = getLocalDateString();
+
+    // =========================================================================
+    // リアルタイム天気取得機能（Open-Meteo API - 無料・APIキー不要）
+    // =========================================================================
+    function fetchWeather() {
+      const locEl = document.getElementById('weather-location');
+      const descEl = document.getElementById('weather-desc');
+      const tempEl = document.getElementById('weather-temp');
+      const detailEl = document.getElementById('weather-detail');
+      const iconBox = document.getElementById('weather-icon-box');
+
+      locEl.textContent = "天気を取得中...";
+
+      const loadWeatherByCoords = async (lat, lon, placeLabel) => {
+        try {
+          const url = `https://api.open-meteo.com/v1/forecast?latitude=${lat}&longitude=${lon}&current=temperature_2m,weather_code&daily=temperature_2m_max,temperature_2m_min,precipitation_probability_max&timezone=Asia%2FTokyo`;
+          const res = await fetch(url);
+          const data = await res.json();
+
+          const currentTemp = Math.round(data.current.temperature_2m);
+          const code = data.current.weather_code;
+          const maxTemp = Math.round(data.daily.temperature_2m_max[0]);
+          const minTemp = Math.round(data.daily.temperature_2m_min[0]);
+          const pop = data.daily.precipitation_probability_max[0] ?? 0;
+
+          // WMO天気コードの変換
+          let weatherInfo = { text: "晴れ", icon: "fa-sun text-amber-300", formVal: "☀️ 晴れ" };
+          if (code === 0 || code === 1) {
+            weatherInfo = { text: "晴れ", icon: "fa-sun text-amber-300", formVal: "☀️ 晴れ" };
+          } else if (code === 2 || code === 3 || code === 45 || code === 48) {
+            weatherInfo = { text: "くもり", icon: "fa-cloud text-slate-100", formVal: "⛅ くもり" };
+          } else if ((code >= 51 && code <= 67) || (code >= 80 && code <= 82) || code >= 95) {
+            weatherInfo = { text: "雨", icon: "fa-umbrella text-sky-200", formVal: "☔ 雨" };
+          } else if ((code >= 71 && code <= 77) || (code >= 85 && code <= 86)) {
+            weatherInfo = { text: "雪", icon: "fa-snowflake text-white", formVal: "☔ 雨" };
+          }
+
+          locEl.textContent = placeLabel;
+          descEl.textContent = weatherInfo.text;
+          tempEl.textContent = `${currentTemp}°C`;
+          detailEl.textContent = `最高 ${maxTemp}° / 最低 ${minTemp}° ・ 降水確率 ${pop}%`;
+          iconBox.innerHTML = `<i class="fa-solid ${weatherInfo.icon}"></i>`;
+
+          // 新規作成モード時のみフォームの天気も自動反映
+          if (!document.getElementById('edit-doc-id').value) {
+            document.getElementById('input-weather').value = weatherInfo.formVal;
+          }
+        } catch (err) {
+          console.error("天気APIエラー:", err);
+          locEl.textContent = "天気取得エラー";
+          descEl.textContent = "オフライン";
+        }
+      };
+
+      // ブラウザの位置情報APIを使用（拒否された場合はデフォルト座標を使用）
+      if ("geolocation" in navigator) {
+        navigator.geolocation.getCurrentPosition(
+          (pos) => loadWeatherByCoords(pos.coords.latitude, pos.coords.longitude, "📍 現在地"),
+          () => loadWeatherByCoords(35.6895, 139.6917, "📍 東京（デフォルト）"),
+          { timeout: 5000 }
+        );
+      } else {
+        loadWeatherByCoords(35.6895, 139.6917, "📍 東京");
+      }
+    }
+
+    document.getElementById('refresh-weather-btn').addEventListener('click', () => {
+      fetchWeather();
+      showToast("最新の天気情報を更新しました", "info");
+    });
+
+    // =========================================================================
+    // カレンダー描画＆操作ロジック
+    // =========================================================================
+    function renderCalendar() {
+      const year = currentCalendarDate.getFullYear();
+      const month = currentCalendarDate.getMonth(); // 0-11
+      document.getElementById('calendar-month-label').textContent = `${year}年 ${month + 1}月`;
+
+      const firstDayOfWeek = new Date(year, month, 1).getDay(); // 0(日)-6(土)
+      const daysInMonth = new Date(year, month + 1, 0).getDate();
+      const todayStr = getLocalDateString();
+
+      // 日付ごとの記録件数を集計
+      const countByDate = {};
+      cachedMyLogs.forEach(log => {
+        if (log.date) {
+          countByDate[log.date] = (countByDate[log.date] || 0) + 1;
+        }
+      });
+
+      const gridEl = document.getElementById('calendar-grid');
+      let html = '';
+
+      // 月初の空白セル
+      for (let i = 0; i < firstDayOfWeek; i++) {
+        html += `<div class="p-2"></div>`;
+      }
+
+      // 1日〜末日のセル
+      for (let day = 1; day <= daysInMonth; day++) {
+        const dateStr = `${year}-${String(month + 1).padStart(2, '0')}-${String(day).padStart(2, '0')}`;
+        const count = countByDate[dateStr] || 0;
+        const isToday = dateStr === todayStr;
+        const isSelected = dateStr === selectedFilterDate;
+
+        let cellClass = "relative p-1.5 sm:p-2 rounded-xl text-xs sm:text-sm font-medium transition flex flex-col items-center justify-center min-h-[42px] sm:min-h-[48px] ";
+        if (isSelected) {
+          cellClass += "bg-emerald-600 text-white font-bold shadow-sm";
+        } else if (isToday) {
+          cellClass += "bg-emerald-50 text-emerald-800 font-bold border border-emerald-300";
+        } else {
+          cellClass += "hover:bg-slate-100 text-slate-700";
+        }
+
+        // 作業記録がある日はドットインジケーターを表示
+        const dots = count > 0
+          ? `<div class="flex gap-0.5 mt-0.5">
+               ${Array(Math.min(count, 3)).fill(`<span class="w-1.5 h-1.5 rounded-full ${isSelected ? 'bg-amber-300' : 'bg-emerald-500'}"></span>`).join('')}
+             </div>`
+          : `<div class="h-1.5 mt-0.5"></div>`;
+
+        html += `
+          <button type="button" onclick="window.selectCalendarDate('${dateStr}')" class="${cellClass}">
+            <span>${day}</span>
+            ${dots}
+          </button>
+        `;
+      }
+
+      gridEl.innerHTML = html;
+    }
+
+    // カレンダーの日付クリック時の動作
+    window.selectCalendarDate = (dateStr) => {
+      const filterBar = document.getElementById('calendar-filter-bar');
+      const selectedLabel = document.getElementById('selected-date-label');
+      const historyTitle = document.getElementById('history-list-title');
+
+      if (selectedFilterDate === dateStr) {
+        // 同じ日付を再タップしたら絞り込み解除
+        selectedFilterDate = null;
+        filterBar.classList.add('hidden');
+        historyTitle.textContent = "あなたの作業履歴";
+      } else {
+        selectedFilterDate = dateStr;
+        selectedLabel.textContent = dateStr;
+        filterBar.classList.remove('hidden');
+        historyTitle.textContent = `${dateStr} の作業履歴`;
+
+        // 新規作成フォームの日付もタップした日に連動
+        if (!document.getElementById('edit-doc-id').value) {
+          document.getElementById('input-date').value = dateStr;
+        }
+      }
+
+      renderCalendar();
+      renderMyLogs(cachedMyLogs);
+    };
+
+    document.getElementById('clear-date-filter-btn').addEventListener('click', () => {
+      selectedFilterDate = null;
+      document.getElementById('calendar-filter-bar').classList.add('hidden');
+      document.getElementById('history-list-title').textContent = "あなたの作業履歴";
+      renderCalendar();
+      renderMyLogs(cachedMyLogs);
+    });
+
+    document.getElementById('cal-prev-btn').addEventListener('click', () => {
+      currentCalendarDate.setMonth(currentCalendarDate.getMonth() - 1);
+      renderCalendar();
+    });
+
+    document.getElementById('cal-next-btn').addEventListener('click', () => {
+      currentCalendarDate.setMonth(currentCalendarDate.getMonth() + 1);
+      renderCalendar();
+    });
+
+    document.getElementById('cal-today-btn').addEventListener('click', () => {
+      currentCalendarDate = new Date();
+      renderCalendar();
+    });
+
+    // =========================================================================
+    // 通知トースト表示関数（alert()の代わり）
+    // =========================================================================
+    function showToast(message, type = 'success') {
+      const container = document.getElementById('toast-container');
+      const toast = document.createElement('div');
+      const bgColor = type === 'error' ? 'bg-red-600' : (type === 'info' ? 'bg-slate-800' : 'bg-emerald-600');
+      const icon = type === 'error' ? 'fa-circle-exclamation' : 'fa-circle-check';
+      
+      toast.className = `${bgColor} text-white px-4 py-3 rounded-xl shadow-lg flex items-center gap-3 text-sm font-medium transform transition-all duration-300 translate-y-2 opacity-0`;
+      toast.innerHTML = `<i class="fa-solid ${icon}"></i><span>${message}</span>`;
+      
+      container.appendChild(toast);
+      requestAnimationFrame(() => {
+        toast.classList.remove('translate-y-2', 'opacity-0');
+      });
+
+      setTimeout(() => {
+        toast.classList.add('opacity-0', 'translate-y-2');
+        setTimeout(() => toast.remove(), 300);
+      }, 3500);
+    }
+
+    // =========================================================================
+    // 1. Firebase Authentication (Googleログイン処理)
+    // =========================================================================
+    async function handleGoogleLogin() {
+      if (!isConfigured) {
+        showToast("Firebaseの設定（firebaseConfig）を完了させてください", "error");
+        return;
+      }
+      const provider = new GoogleAuthProvider();
+      try {
+        await signInWithPopup(auth, provider);
+        showToast("Googleアカウントでログインしました！");
+      } catch (error) {
+        console.error("Login Error:", error);
+        showToast(`ログインに失敗しました: ${error.message}`, "error");
+      }
+    }
+
+    async function handleLogout() {
+      try {
+        await signOut(auth);
+        showToast("ログアウトしました", "info");
+      } catch (error) {
+        console.error("Logout Error:", error);
+        showToast("ログアウトに失敗しました", "error");
+      }
+    }
+
+    loginBtn.addEventListener('click', handleGoogleLogin);
+    welcomeLoginBtn.addEventListener('click', handleGoogleLogin);
+    logoutBtn.addEventListener('click', handleLogout);
+
+    // 認証状態の監視
+    if (auth) {
+      // プレビュー環境用のカスタムトークンがある場合は自動ログインを試行
+      if (typeof __initial_auth_token !== 'undefined' && __initial_auth_token) {
+        signInWithCustomToken(auth, __initial_auth_token).catch(console.error);
+      }
+
+      onAuthStateChanged(auth, (user) => {
+        currentUser = user;
+        if (user) {
+          // ログイン済みUIへ切り替え
+          loginBtn.classList.add('hidden');
+          userProfile.classList.remove('hidden');
+          welcomeView.classList.add('hidden');
+          appView.classList.remove('hidden');
+
+          userName.textContent = user.displayName || "農家さん";
+          if (user.photoURL) {
+            userAvatar.src = user.photoURL;
+          }
+
+          // カレンダー初期描画・天気取得・クラウドデータ購読を開始
+          renderCalendar();
+          fetchWeather();
+          startListeningLogs();
+        } else {
+          // 未ログインUIへ切り替え
+          loginBtn.classList.remove('hidden');
+          userProfile.classList.add('hidden');
+          welcomeView.classList.remove('hidden');
+          appView.classList.add('hidden');
+
+          if (unsubscribePublicLogs) {
+            unsubscribePublicLogs();
+            unsubscribePublicLogs = null;
+          }
+        }
+      });
+    }
+
+    // =========================================================================
+    // 2. Cloud Firestore データのリアルタイム取得・表示・ランキング集計
+    // =========================================================================
+    function startListeningLogs() {
+      if (!currentUser || !db) return;
+
+      // Firestoreのコレクションパス（公開データ＆自分のデータ一括管理用）
+      const logsCollectionRef = collection(db, 'artifacts', appId, 'public', 'data', 'agri_logs');
+
+      // リアルタイムリスナー（onSnapshot）
+      unsubscribePublicLogs = onSnapshot(logsCollectionRef, (snapshot) => {
+        const allLogs = [];
+        snapshot.forEach((docSnap) => {
+          allLogs.push({ id: docSnap.id, ...docSnap.data() });
+        });
+
+        // 日付の新しい順に並べ替え（JavaScript側でソート）
+        allLogs.sort((a, b) => {
+          if (a.date !== b.date) return b.date.localeCompare(a.date);
+          const timeA = a.createdAt?.toMillis ? a.createdAt.toMillis() : 0;
+          const timeB = b.createdAt?.toMillis ? b.createdAt.toMillis() : 0;
+          return timeB - timeA;
+        });
+
+        // 自分のデータだけを抽出
+        const myLogs = allLogs.filter(log => log.userId === currentUser.uid);
+        cachedMyLogs = myLogs;
+        renderCalendar();
+        renderMyLogs(myLogs);
+
+        // 公開設定になっているデータだけを抽出（みんなのタイムライン＆ランキング用）
+        const publicLogs = allLogs.filter(log => log.isPublic !== false);
+        renderCommunityAndRanking(publicLogs);
+
+      }, (error) => {
+        console.error("Firestore読み込みエラー:", error);
+        showToast("データの取得に失敗しました。権限設定を確認してください。", "error");
+      });
+    }
+
+    // 自分の記録リストを描画
+    function renderMyLogs(logs) {
+      const loadingEl = document.getElementById('my-logs-loading');
+      const emptyEl = document.getElementById('my-logs-empty');
+      const listEl = document.getElementById('my-logs-list');
+      const countEl = document.getElementById('my-total-count');
+
+      loadingEl.classList.add('hidden');
+      countEl.textContent = logs.length;
+
+      // カレンダーで日付が選択されている場合は絞り込む
+      const displayLogs = selectedFilterDate
+        ? logs.filter(log => log.date === selectedFilterDate)
+        : logs;
+
+      if (displayLogs.length === 0) {
+        emptyEl.classList.remove('hidden');
+        listEl.innerHTML = '';
+        return;
+      }
+
+      emptyEl.classList.add('hidden');
+      listEl.innerHTML = displayLogs.map(log => `
+        <div class="bg-white rounded-2xl shadow-sm border border-slate-100 p-4 hover:border-emerald-200 transition">
+          <div class="flex justify-between items-start gap-2 mb-2">
+            <div class="flex flex-wrap items-center gap-2">
+              <span class="bg-emerald-100 text-emerald-800 text-xs font-bold px-2.5 py-1 rounded-lg">
+                ${escapeHTML(log.crop)}
+              </span>
+              <span class="bg-slate-100 text-slate-700 text-xs font-medium px-2.5 py-1 rounded-lg">
+                ${escapeHTML(log.action)}
+              </span>
+              <span class="text-xs text-slate-500">${escapeHTML(log.weather || '')}</span>
+            </div>
+            <span class="text-xs font-bold text-slate-400 whitespace-nowrap">${escapeHTML(log.date)}</span>
+          </div>
+          
+          <p class="text-sm text-slate-700 whitespace-pre-wrap mb-3 leading-relaxed">${escapeHTML(log.memo || '（メモなし）')}</p>
+          
+          <div class="flex justify-between items-center pt-2 border-t border-slate-100 text-xs">
+            <span class="text-slate-400">
+              ${log.isPublic !== false ? '<i class="fa-solid fa-globe text-emerald-500 mr-1"></i>公開中' : '<i class="fa-solid fa-lock text-slate-400 mr-1"></i>非公開'}
+            </span>
+            <div class="flex gap-2">
+              <button onclick="window.editLog('${log.id}', '${encodeURIComponent(JSON.stringify(log))}')" class="text-emerald-600 hover:bg-emerald-50 px-2.5 py-1 rounded-lg font-medium transition">
+                <i class="fa-solid fa-pen mr-1"></i>編集
+              </button>
+              <button onclick="window.confirmDelete('${log.id}')" class="text-red-500 hover:bg-red-50 px-2.5 py-1 rounded-lg font-medium transition">
+                <i class="fa-solid fa-trash mr-1"></i>削除
+              </button>
+            </div>
+          </div>
+        </div>
+      `).join('');
+    }
+
+    // みんなの記録＆ランキングを描画
+    function renderCommunityAndRanking(publicLogs) {
+      // 1. ランキング集計
+      const userStats = {};
+      publicLogs.forEach(log => {
+        if (!userStats[log.userId]) {
+          userStats[log.userId] = {
+            name: log.userName || '匿名農家',
+            avatar: log.userAvatar || 'https://placehold.co/40x40/10b981/ffffff?text=U',
+            count: 0
+          };
+        }
+        userStats[log.userId].count += 1;
+      });
+
+      const sortedRanking = Object.values(userStats)
+        .sort((a, b) => b.count - a.count)
+        .slice(0, 5);
+
+      const rankingEl = document.getElementById('ranking-list');
+      if (sortedRanking.length === 0) {
+        rankingEl.innerHTML = '<p class="text-sm text-emerald-100 col-span-full">まだ公開記録がありません。</p>';
+      } else {
+        rankingEl.innerHTML = sortedRanking.map((user, index) => {
+          const medalColors = ['text-amber-300', 'text-slate-200', 'text-amber-600', 'text-emerald-200', 'text-emerald-200'];
+          return `
+            <div class="bg-white/10 backdrop-blur-sm border border-white/20 rounded-xl p-3 flex items-center gap-3">
+              <div class="font-bold text-lg ${medalColors[index]} w-5 text-center">${index + 1}</div>
+              <img src="${escapeHTML(user.avatar)}" onerror="this.src='https://placehold.co/40x40/10b981/ffffff?text=U'" class="w-9 h-9 rounded-full object-cover border border-white/40">
+              <div class="min-w-0 flex-1">
+                <p class="text-xs font-bold truncate">${escapeHTML(user.name)}</p>
+                <p class="text-xs text-emerald-200 font-medium">${user.count} 件の記録</p>
+              </div>
+            </div>
+          `;
+        }).join('');
+      }
+
+      // 2. みんなのタイムライン表示（最新20件）
+      const publicListEl = document.getElementById('public-logs-list');
+      const recentLogs = publicLogs.slice(0, 20);
+
+      if (recentLogs.length === 0) {
+        publicListEl.innerHTML = '<p class="text-sm text-slate-500 col-span-full">公開されている作業記録はまだありません。</p>';
+      } else {
+        publicListEl.innerHTML = recentLogs.map(log => `
+          <div class="bg-white rounded-2xl shadow-sm border border-slate-100 p-4 flex flex-col justify-between">
+            <div>
+              <div class="flex items-center justify-between gap-2 mb-3">
+                <div class="flex items-center gap-2 min-w-0">
+                  <img src="${escapeHTML(log.userAvatar || '')}" onerror="this.src='https://placehold.co/32x32/10b981/ffffff?text=U'" class="w-7 h-7 rounded-full object-cover">
+                  <span class="text-xs font-bold text-slate-700 truncate">${escapeHTML(log.userName || '匿名ユーザー')}</span>
+                </div>
+                <span class="text-[11px] text-slate-400 whitespace-nowrap">${escapeHTML(log.date)}</span>
+              </div>
+              <div class="flex flex-wrap gap-1.5 mb-2">
+                <span class="bg-emerald-50 text-emerald-700 border border-emerald-200 text-xs font-bold px-2 py-0.5 rounded-md">
+                  ${escapeHTML(log.crop)}
+                </span>
+                <span class="bg-slate-100 text-slate-600 text-xs px-2 py-0.5 rounded-md">
+                  ${escapeHTML(log.action)}
+                </span>
+                <span class="text-xs text-slate-500">${escapeHTML(log.weather || '')}</span>
+              </div>
+              <p class="text-xs sm:text-sm text-slate-600 leading-relaxed">${escapeHTML(log.memo || '作業を完了しました！')}</p>
+            </div>
+          </div>
+        `).join('');
+      }
+    }
+
+    // =========================================================================
+    // 3. データの保存・編集・削除処理
+    // =========================================================================
+    const logForm = document.getElementById('log-form');
+    const editDocIdInput = document.getElementById('edit-doc-id');
+    const formTitle = document.getElementById('form-title');
+    const submitBtn = document.getElementById('submit-btn');
+    const cancelEditBtn = document.getElementById('cancel-edit-btn');
+
+    logForm.addEventListener('submit', async (e) => {
+      e.preventDefault();
+      if (!currentUser || !db) return;
+
+      const docId = editDocIdInput.value;
+      const logData = {
+        userId: currentUser.uid,
+        userName: currentUser.displayName || '農家さん',
+        userAvatar: currentUser.photoURL || '',
+        date: document.getElementById('input-date').value,
+        crop: document.getElementById('input-crop').value.trim(),
+        action: document.getElementById('input-action').value,
+        weather: document.getElementById('input-weather').value,
+        memo: document.getElementById('input-memo').value.trim(),
+        isPublic: document.getElementById('input-public').checked,
+        updatedAt: serverTimestamp()
+      };
+
+      submitBtn.disabled = true;
+      submitBtn.innerHTML = '<i class="fa-solid fa-spinner fa-spin"></i> 保存中...';
+
+      try {
+        if (docId) {
+          // 既存データの更新（編集）
+          const docRef = doc(db, 'artifacts', appId, 'public', 'data', 'agri_logs', docId);
+          await updateDoc(docRef, logData);
+          showToast("記録を更新しました！");
+          resetForm();
+        } else {
+          // 新規データの追加
+          logData.createdAt = serverTimestamp();
+          const colRef = collection(db, 'artifacts', appId, 'public', 'data', 'agri_logs');
+          await addDoc(colRef, logData);
+          showToast("クラウドに作業を記録しました！");
+          
+          // 作物名や日付は連続入力しやすいように残し、メモだけクリア
+          document.getElementById('input-memo').value = '';
+        }
+      } catch (error) {
+        console.error("保存エラー:", error);
+        showToast("保存に失敗しました: " + error.message, "error");
+      } finally {
+        submitBtn.disabled = false;
+        submitBtn.innerHTML = docId 
+          ? '<i class="fa-solid fa-check"></i> 更新を保存' 
+          : '<i class="fa-solid fa-cloud-arrow-up"></i> クラウドに保存';
+      }
+    });
+
+    // 編集モードへの切り替え（グローバル関数として登録）
+    window.editLog = (id, encodedLog) => {
+      const log = JSON.parse(decodeURIComponent(encodedLog));
+      editDocIdInput.value = id;
+      document.getElementById('input-date').value = log.date;
+      document.getElementById('input-crop').value = log.crop;
+      document.getElementById('input-action').value = log.action;
+      document.getElementById('input-weather').value = log.weather || '☀️ 晴れ';
+      document.getElementById('input-memo').value = log.memo || '';
+      document.getElementById('input-public').checked = log.isPublic !== false;
+
+      formTitle.innerHTML = '<i class="fa-solid fa-pen text-amber-500"></i> <span>記録を編集中</span>';
+      submitBtn.innerHTML = '<i class="fa-solid fa-check"></i> <span>更新を保存</span>';
+      submitBtn.classList.replace('bg-emerald-600', 'bg-amber-600');
+      submitBtn.classList.replace('hover:bg-emerald-700', 'hover:bg-amber-700');
+      cancelEditBtn.classList.remove('hidden');
+
+      // スマホ画面でフォーム位置へスムーズスクロール
+      logForm.scrollIntoView({ behavior: 'smooth', block: 'center' });
+    };
+
+    function resetForm() {
+      editDocIdInput.value = '';
+      logForm.reset();
+      document.getElementById('input-date').value = selectedFilterDate || getLocalDateString();
+      document.getElementById('input-public').checked = true;
+
+      formTitle.innerHTML = '<i class="fa-solid fa-pen-to-square text-emerald-600"></i> <span>新しい作業を記録</span>';
+      submitBtn.innerHTML = '<i class="fa-solid fa-cloud-arrow-up"></i> <span>クラウドに保存</span>';
+      submitBtn.classList.replace('bg-amber-600', 'bg-emerald-600');
+      submitBtn.classList.replace('hover:bg-amber-700', 'hover:bg-emerald-700');
+      cancelEditBtn.classList.add('hidden');
+    }
+
+    cancelEditBtn.addEventListener('click', resetForm);
+
+    // 削除確認モーダルの制御
+    const deleteModal = document.getElementById('delete-modal');
+    window.confirmDelete = (id) => {
+      deleteTargetId = id;
+      deleteModal.classList.remove('hidden');
+    };
+
+    document.getElementById('modal-cancel-btn').addEventListener('click', () => {
+      deleteTargetId = null;
+      deleteModal.classList.add('hidden');
+    });
+
+    document.getElementById('modal-confirm-btn').addEventListener('click', async () => {
+      if (!deleteTargetId || !db) return;
+      try {
+        const docRef = doc(db, 'artifacts', appId, 'public', 'data', 'agri_logs', deleteTargetId);
+        await deleteDoc(docRef);
+        showToast("記録を削除しました", "info");
+        if (editDocIdInput.value === deleteTargetId) {
+          resetForm();
+        }
+      } catch (error) {
+        console.error("削除エラー:", error);
+        showToast("削除に失敗しました", "error");
+      } finally {
+        deleteTargetId = null;
+        deleteModal.classList.add('hidden');
+      }
+    });
+
+    // =========================================================================
+    // 4. タブ切り替え＆ユーティリティ
+    // =========================================================================
+    const tabMyLogs = document.getElementById('tab-my-logs');
+    const tabCommunity = document.getElementById('tab-community');
+    const viewMyLogs = document.getElementById('view-my-logs');
+    const viewCommunity = document.getElementById('view-community');
+
+    tabMyLogs.addEventListener('click', () => {
+      tabMyLogs.classList.add('bg-white', 'text-emerald-800', 'font-bold', 'shadow-sm');
+      tabMyLogs.classList.remove('text-emerald-700', 'font-medium');
+      tabCommunity.classList.remove('bg-white', 'text-emerald-800', 'font-bold', 'shadow-sm');
+      tabCommunity.classList.add('text-emerald-700', 'font-medium');
+
+      viewMyLogs.classList.remove('hidden');
+      viewCommunity.classList.add('hidden');
+    });
+
+    tabCommunity.addEventListener('click', () => {
+      tabCommunity.classList.add('bg-white', 'text-emerald-800', 'font-bold', 'shadow-sm');
+      tabCommunity.classList.remove('text-emerald-700', 'font-medium');
+      tabMyLogs.classList.remove('bg-white', 'text-emerald-800', 'font-bold', 'shadow-sm');
+      tabMyLogs.classList.add('text-emerald-700', 'font-medium');
+
+      viewCommunity.classList.remove('hidden');
+      viewMyLogs.classList.add('hidden');
+    });
+
+    // XSS対策用HTMLエスケープ関数
+    function escapeHTML(str) {
+      if (!str) return '';
+      return String(str)
+        .replace(/&/g, '&amp;')
+        .replace(/</g, '&lt;')
+        .replace(/>/g, '&gt;')
+        .replace(/"/g, '&quot;')
+        .replace(/'/g, '&#039;');
+    }
+  </script>
+</body>
+</html>
